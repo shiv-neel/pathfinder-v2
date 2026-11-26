@@ -1,6 +1,6 @@
 export enum Algo {
     DIJKSTRA = 'Dijkstra',
-    A_STAR = 'A* (WIP)',
+    A_STAR = 'A*',
     GREEDY_BFS = 'Greedy BFS',
     GENERIC_DFS = 'Generic DFS',
 }

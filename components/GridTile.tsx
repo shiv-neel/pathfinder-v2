@@ -1,6 +1,6 @@
 import { Box, Popover, PopoverBody, PopoverContent, PopoverTrigger, useColorMode } from '@chakra-ui/react'
 import { GiBrickWall } from 'react-icons/gi'
-import { Dispatch, SetStateAction, useEffect, useState } from 'react'
+import { Dispatch, SetStateAction, useEffect, useReducer } from 'react'
 import { Tile, TileState } from '../pathfinder/Tile'
 import { getIconFromState } from '../constants/icons'
 import { WALL_COST } from '../pathfinder/main'
@@ -34,7 +34,8 @@ export const GridTile: React.FC<GridTileProps> = ({
     dest, setDest, isEditingDest, bombs, setBombs, isAddingBomb, isAddingWalls,
     matrix, setIsEditingSrc, setIsEditingDest, setIsAddingBomb, setIsAddingWall, edgeCost, isMousePressed, setIsMousePressed, isErasing, setIsErasing
 }) => {
-    const [isWall, setIsWall] = useState(false)
+    // A tile's fields live on the shared matrix, not in React state, so re-render after changing them.
+    const [, rerender] = useReducer((count: number) => count + 1, 0)
 
     const handleMouseDown = () => {
         setIsMousePressed(true)
@@ -61,7 +62,7 @@ export const GridTile: React.FC<GridTileProps> = ({
         if (isAddingWalls) {
             if (tile.tileState === TileState.SRC || tile.tileState === TileState.DEST) return
             tile.setIsWall(true)
-            setIsWall(true)
+            rerender()
         }
         if (isAddingBomb) {
             if (tile.tileState === TileState.SRC || tile.tileState === TileState.DEST) return
@@ -105,7 +106,7 @@ export const GridTile: React.FC<GridTileProps> = ({
         if (isAddingWalls) {
             if (tile.tileState === TileState.SRC || tile.tileState === TileState.DEST) return
             tile.setIsWall(true)
-            setIsWall(true)
+            rerender()
         }
         else if (isAddingBomb) {
             if (tile.tileState === TileState.SRC || tile.tileState === TileState.DEST) return
@@ -114,7 +115,7 @@ export const GridTile: React.FC<GridTileProps> = ({
             setBombs([...bombs, tile])
             tile.setIsWall(false)
         }
-        setIsWall(true)
+        rerender()
     }
 
     const handleMouseUp = () => {

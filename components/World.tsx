@@ -1,8 +1,8 @@
 import React, { use, useContext, useEffect, useState } from 'react'
-import { Box, Button, Grid, Menu, MenuButton, MenuItem, MenuList, Tooltip, useDisclosure } from '@chakra-ui/react'
+import { Box, Button, Grid, Menu, MenuButton, MenuItem, MenuList, Tooltip, useDisclosure, useSafeLayoutEffect } from '@chakra-ui/react'
 import { Tile, TileState } from '../pathfinder/Tile'
 import { GridTile } from './GridTile'
-import { COLS, INITIAL_MATRIX_STATE, ROWS, WALL_COST, dequeue, getNeighbors, isVisited, speedNormalizer } from '../pathfinder/main'
+import { COLS, EMPTY_COST, INITIAL_MATRIX_STATE, ROWS, WALL_COST, dequeue, getMinStepCost, getNeighbors, isVisited, manhattanDistance, speedNormalizer } from '../pathfinder/main'
 import { BiCheck, BiChevronDown, BiChevronRight, BiEraser, BiHelpCircle } from 'react-icons/bi'
 import { Algo, AnimationSpeed } from '../models/types'
 import { FaBomb, FaCogs } from 'react-icons/fa'
@@ -20,7 +20,7 @@ interface WorldProps {
 
 
 export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed, onOpenTutorial }) => {
-    var _distances: number[][] = Array(ROWS).fill(null).map(() => Array(COLS).fill(1000))
+    var _distances: number[][] = Array(ROWS).fill(null).map(() => Array(COLS).fill(Infinity))
     var _parents: Tile[] = []
     var _matrix = INITIAL_MATRIX_STATE
     var _visitedSet: Tile[] = []
@@ -55,12 +55,19 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
         setReset(false)
     }, [reset])
 
+    // The search animation is painted straight onto the DOM, outside React. Clear it whenever the board re-renders,
+    // so any change (editing a tile, switching algorithm, Reset) starts from a clean board.
+    useSafeLayoutEffect(() => {
+        document.querySelectorAll('.node-visited, .node-shortest-path')
+            .forEach(element => element.classList.remove('node-visited', 'node-shortest-path'))
+    })
+
     const _resetAllWalls = (): void => {
         for (let row = 0; row < ROWS; row++) {
 
             for (let col = 0; col < COLS; col++) {
                 _matrix[row][col].isWall = false
-                _matrix[row][col].dist = 0
+                _matrix[row][col].dist = EMPTY_COST
                 _matrix[row][col].setTileState(TileState.UNVISITED)
             }
         }
@@ -74,7 +81,7 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
     }
 
     const _resetDistanceMatrix = (): void => {
-        _distances = Array(ROWS).fill(null).map(() => Array(COLS).fill(1000))
+        _distances = Array(ROWS).fill(null).map(() => Array(COLS).fill(Infinity))
     }
 
     const _resetParentMatrix = () => {
@@ -93,6 +100,9 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
         switch (algo) {
             case Algo.DIJKSTRA:
                 _dijkstra()
+                break
+            case Algo.A_STAR:
+                _aStar()
                 break
             case Algo.GREEDY_BFS:
                 _bfs()
@@ -133,6 +143,51 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
                     queue.push(v)
                     if (!isVisited(_visitedSet, v))
                         _visitedSet.push(v)
+                }
+            }
+        }
+        alert('No path found!')
+    }
+
+    const _aStar = (): void => {
+        const srcRow = src.row
+        const srcCol = src.col
+        const destRow = dest.row
+        const destCol = dest.col
+
+        // h(n) = Manhattan distance to dest * cheapest step cost. It never overestimates the remaining cost and drops by
+        // at most one step's cost per move, so the first time dest is dequeued, its path is the shortest one.
+        const minStepCost = getMinStepCost(_matrix)
+        const hScores: number[][] = Array(ROWS).fill(null).map((_, row) =>
+            Array(COLS).fill(null).map((_, col) => manhattanDistance(row, col, destRow, destCol) * minStepCost))
+        const fScores: number[][] = Array(ROWS).fill(null).map(() => Array(COLS).fill(Infinity))
+        const closed: boolean[][] = Array(ROWS).fill(null).map(() => Array(COLS).fill(false))
+
+        const queue: Tile[] = [new Tile(TileState.UNVISITED, srcRow, srcCol)]
+        _distances[srcRow][srcCol] = 0
+        fScores[srcRow][srcCol] = hScores[srcRow][srcCol]
+        while (queue.length > 0) {
+            // Lowest f = g + h first. On ties, prefer the tile closest to dest so the search heads straight for it.
+            const u = dequeue(queue, fScores, hScores)
+            if (closed[u.row][u.col]) continue
+            closed[u.row][u.col] = true
+            if (u.row === destRow && u.col === destCol) {
+                _getShortestPathSequence()
+                return
+            }
+            if (u.row !== srcRow || u.col !== srcCol)
+                _visitedSet.push(u)
+
+            const neighbors = getNeighbors(u.row, u.col, _matrix)
+            for (let i = 0; i < neighbors.length; i++) {
+                const v = neighbors[i]
+                if (closed[v.row][v.col] || _matrix[v.row][v.col].isWall) continue
+                const alt = _distances[u.row][u.col] + v.dist // g(u) + cost of stepping onto v
+                if (alt < _distances[v.row][v.col]) {
+                    _distances[v.row][v.col] = alt
+                    fScores[v.row][v.col] = alt + hScores[v.row][v.col]
+                    _parents[v.row * COLS + v.col] = u
+                    queue.push(v)
                 }
             }
         }
@@ -230,11 +285,7 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
             setTimeout(() => {
                 const node = _visitedSet[i]
                 if (!_matrix[node.row][node.col].isWall)
-
-
-                    document.getElementById(`node-${node.row}-${node.col}`)!.className =
-
-                        'node node-visited'
+                    document.getElementById(`node-${node.row}-${node.col}`)!.classList.add('node-visited')
             }, speedNormalizer[animationSpeed] * i)
         }
     }
@@ -243,8 +294,9 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
         for (let i = 0; i < sequence.length; i++) {
             setTimeout(() => {
                 const node = sequence[i]
-                document.getElementById(`node-${node.row}-${node.col}`)!.className =
-                    'node node-shortest-path'
+                const element = document.getElementById(`node-${node.row}-${node.col}`)!
+                element.classList.remove('node-visited')
+                element.classList.add('node-shortest-path')
             }, (speedNormalizer[animationSpeed]) * i)
         }
     }
@@ -258,7 +310,7 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
     const menuItems = (): JSX.Element[] => {
         const items: JSX.Element[] = []
         for (const _algo of Object.values(Algo)) {
-            items.push(<MenuItem isDisabled={_algo === Algo.A_STAR} key={Math.random()} className='flex items-center hover:font-bold' onClick={() => {
+            items.push(<MenuItem key={Math.random()} className='flex items-center hover:font-bold' onClick={() => {
                 setAlgo(_algo)
                 if (_algo === Algo.GENERIC_DFS) {
                     alert('This implementation of DFS is unweighted (ignores bombs/weighted edges), and DOES NOT guarantee the shortest path.')
@@ -268,6 +320,9 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
                 }
                 else if (_algo === Algo.DIJKSTRA) {
                     alert('This implementation of Dijkstra is weighted (takes bombs/weighted edges into account), and DOES guarantee the shortest path.')
+                }
+                else if (_algo === Algo.A_STAR) {
+                    alert('This implementation of A* is weighted (takes bombs/weighted edges into account), uses the Manhattan distance to the destination to search toward it, and DOES guarantee the shortest path.')
                 }
             }}>
                 <>{_algo == algo ? <BiCheck className='text-xl text-green-600' /> : null}</>
@@ -387,7 +442,7 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
                 edgeWeight={edgeWeight} setEdgeWeight={setEdgeWeight} />
         </Box>
         <Grid templateColumns={`repeat(${COLS}, 1fr)`} className='mx-auto'>
-            {_matrix.map((tileRow) => tileRow.map((tile) => <GridTile key={Math.random()}
+            {_matrix.map((tileRow) => tileRow.map((tile) => <GridTile key={`${tile.row}-${tile.col}`}
                 src={src}
                 setSrc={setSrc}
                 isEditingSrc={isEditingSrc}
