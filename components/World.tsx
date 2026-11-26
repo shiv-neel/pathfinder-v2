@@ -93,6 +93,7 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
     }
 
     const _pathVisualizer = () => {
+        setIsAddingWalls(false)
         _resetDistanceMatrix()
         _resetParentMatrix()
         _resetVisitedSet()
@@ -312,6 +313,7 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
         for (const _algo of Object.values(Algo)) {
             items.push(<MenuItem key={Math.random()} className='flex items-center hover:font-bold' onClick={() => {
                 setAlgo(_algo)
+                setIsAddingWalls(false)
                 if (_algo === Algo.GENERIC_DFS) {
                     alert('This implementation of DFS is unweighted (ignores bombs/weighted edges), and DOES NOT guarantee the shortest path.')
                 }
@@ -406,7 +408,7 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
                 <Button onClick={_pathVisualizer} variant='outline' className='flex gap-2 bg-gray-200 text-black hover:text-white'>
                     <PiPathBold className='text-lg text-purple-600' />Visualize!
                 </Button>
-                <Button onClick={() => setReset(true)} variant='outline' className='flex gap-2 bg-gray-200 text-black hover:text-white'><MdOutlineReplay className='text-lg text-red-400' />Reset</Button>
+                <Button onClick={() => { setIsAddingWalls(false); setReset(true) }} variant='outline' className='flex gap-2 bg-gray-200 text-black hover:text-white'><MdOutlineReplay className='text-lg text-red-400' />Reset</Button>
             </Box>
 
             <Box className='ml-auto flex gap-6'>
@@ -434,7 +436,7 @@ export const World: React.FC<WorldProps> = ({ isMousePressed, setIsMousePressed,
                     </Button>
                 </Tooltip>
                 <Tooltip label='Settings' aria-label='Settings'>
-                    <Button onClick={onOpen} variant='outline' className='flex gap-2'> <FaCogs className='text-lg text-green-600' /></Button>
+                    <Button onClick={() => { setIsAddingWalls(false); onOpen() }} variant='outline' className='flex gap-2'> <FaCogs className='text-lg text-green-600' /></Button>
                 </Tooltip>
             </Box>
             <SettingsModal isOpen={isOpen} onOpen={onOpen} onClose={onClose}

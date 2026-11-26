@@ -129,7 +129,6 @@ export const GridTile: React.FC<GridTileProps> = ({
         setIsEditingSrc(false)
         setIsEditingDest(false)
         setIsAddingBomb(false)
-        setIsAddingWall(false)
     }
 
     return (
